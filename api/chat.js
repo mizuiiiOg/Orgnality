@@ -27,7 +27,13 @@ export default async function handler(req, res) {
       body: JSON.stringify({
         model: 'openai/gpt-oss-20b:free',
         messages: [
-          { role: 'system', content: personality || 'You are a helpful assistant.' },
+          {
+            role: 'system',
+            content: `${personality || 'You are a helpful assistant.'}
+
+Always reply with ONLY a compact JSON object of this exact shape, nothing else before or after it:
+{"reply": "<your in-character response as plain text>", "emotion": "<one of: happy, sad, angry, excited, calm, surprised, neutral>"}`
+          },
           ...messages
         ]
       })
@@ -39,8 +45,21 @@ export default async function handler(req, res) {
       return res.status(upstream.status).json({ error: data.error?.message || 'OpenRouter request failed.' });
     }
 
-    const reply = data.choices?.[0]?.message?.content?.trim() || '...';
-    return res.status(200).json({ reply });
+    let reply = data.choices?.[0]?.message?.content?.trim() || '...';
+    let emotion = 'neutral';
+
+    try {
+      const parsed = JSON.parse(reply);
+      if (parsed && typeof parsed.reply === 'string') {
+        reply = parsed.reply;
+        if (typeof parsed.emotion === 'string') emotion = parsed.emotion.toLowerCase();
+      }
+    } catch {
+      // Model didn't follow the JSON format this time — fall back to the raw text,
+      // chat still works, it just won't have an emotion tag for this one reply.
+    }
+
+    return res.status(200).json({ reply, emotion });
 
   } catch (err) {
     return res.status(500).json({ error: 'Could not reach OpenRouter: ' + err.message });
