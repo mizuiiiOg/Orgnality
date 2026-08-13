@@ -429,27 +429,44 @@ async function sendMessage() {
   }
 
   const reply = parsed.data.reply || '...';
+  const emotion = parsed.data.emotion || 'neutral';
   appendMessageBubble('bot', reply);
   bot.messages.push({ role: 'bot', text: reply });
   await upsertBot(bot);
 
-  if (bot.hasVoice) speak(reply);
+  if (bot.hasVoice) speak(reply, emotion);
 }
 
 /**
  * Free, built-in voice — uses the browser's own speech engine.
  * No external API, no key, no cost. Quality/voice depends on the
  * browser and OS (Chrome desktop sounds different from Chrome on iOS, etc).
+ *
+ * "Emotion" here is simulated by shifting pitch/rate/volume based on a tag
+ * the AI attaches to its own reply — not true emotional voice acting
+ * (that needs a paid neural TTS model), but it gives real expressiveness for free.
  */
-function speak(text) {
+const EMOTION_PRESETS = {
+  happy:     { pitch: 1.25, rate: 1.12, volume: 1 },
+  excited:   { pitch: 1.35, rate: 1.28, volume: 1 },
+  sad:       { pitch: 0.75, rate: 0.85, volume: 0.85 },
+  angry:     { pitch: 1.1,  rate: 1.2,  volume: 1 },
+  calm:      { pitch: 0.95, rate: 0.9,  volume: 0.9 },
+  surprised: { pitch: 1.4,  rate: 1.1,  volume: 1 },
+  neutral:   { pitch: 1,    rate: 1,    volume: 1 }
+};
+
+function speak(text, emotion) {
   if (!('speechSynthesis' in window)) {
     toast('Voice is not supported in this browser.');
     return;
   }
+  const preset = EMOTION_PRESETS[emotion] || EMOTION_PRESETS.neutral;
   window.speechSynthesis.cancel();
   const utter = new SpeechSynthesisUtterance(text);
-  utter.rate = 1;
-  utter.pitch = 1;
+  utter.pitch = preset.pitch;
+  utter.rate = preset.rate;
+  utter.volume = preset.volume;
   window.speechSynthesis.speak(utter);
 }
 
